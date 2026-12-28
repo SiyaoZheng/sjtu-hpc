@@ -1,0 +1,4 @@
+interface:
+  display_name: "交我算助手（非官方）"
+  short_description: "管理上海交大 π 2.0（派）与思源一号的 Slurm 作业、配额和数据传输"
+  default_prompt: "用 $sjtu-hpc 比较交我算上适合当前项目的 CPU 和 GPU 队列，先给出方案。"

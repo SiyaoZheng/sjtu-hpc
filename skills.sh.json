@@ -1,0 +1,10 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "交我算助手（非官方）",
+      "description": "上海交通大学 π 2.0（派）与思源一号的 Slurm 作业、运行环境和数据管理。",
+      "skills": ["sjtu-hpc"]
+    }
+  ]
+}
