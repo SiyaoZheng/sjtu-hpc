@@ -19,7 +19,7 @@ rsync -avP ./inputs/ "${entry:?}:${root:?}/home/acct-GROUP/USER/project/inputs/"
 rsync -avP "${entry:?}:${root:?}/home/acct-GROUP/USER/project/results/" ./results/
 ```
 
-源目录尾部 `/` 表示复制目录内容。断点续传保持路径与源文件版本一致；代码和结果分开同步，`--delete` 只用于用户要求的镜像。需要图形界面时可用[数据传输平台](https://docs.hpc.sjtu.edu.cn/transport/hpc_harbour.html)。
+源目录尾部 `/` 表示复制目录内容。断点续传保持路径与源文件版本一致；代码和结果分开同步，默认保留目标端独有的文件。只有明确要求精确镜像时才同步删除，先用 `rsync --dry-run --itemize-changes --delete` 核对源目录、目标目录和受影响的文件，排除其他项目和共享数据。需要图形界面时可用[数据传输平台](https://docs.hpc.sjtu.edu.cn/transport/hpc_harbour.html)。
 
 ## 跨集群
 

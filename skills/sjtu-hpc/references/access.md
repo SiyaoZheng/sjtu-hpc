@@ -2,6 +2,8 @@
 
 ## 查配额或管理账号
 
+优先复用已有的 SSH 连接。初次登录、修改密码和重置密码由账号本人在[账号管理平台](https://my.hpc.sjtu.edu.cn/)完成。助手不收集或代填密码、验证码、令牌、私钥，也不读取凭据文件内容。需要认证的 API 调用由本地进程读取令牌，向助手只返回任务所需字段。
+
 账号 API 根地址：`https://api.hpc.sjtu.edu.cn`。账号、配额与签发走 API；作业用 Slurm，文件走传输节点。已有 SSH 证书时，查作业或传文件无需先申请或刷新 API token。
 
 | 需求 | 请求 | 认证 |
@@ -9,13 +11,13 @@
 | 个人用量 | `GET /quota?quota_type=user&name=USERNAME` | 无需 token |
 | 课题组用量与配额 | `GET /quota?quota_type=account&name=acct-GROUP` | 无需 token |
 | 账号与 home | `GET /user?name=USERNAME&domain=pi` | Bearer token |
-| 密码、jAccount / 邮箱绑定、通知渠道 | `PATCH /user` | token 和动态授权 |
+| jAccount / 邮箱绑定、通知渠道 | `PATCH /user` | token 和动态授权 |
 
 `name` 必填。用户名取实际超算账号，课题组取 home 父目录名；例如 API 返回 `%H/home/acct-GROUP/USERNAME`，组名为 `acct-GROUP`。缺少名称时从 SSH 配置、home 或 `GET /user` 取得。
 
 查剩余空间时，同时核对个人和课题组的容量与文件数上限。未指定存储池时并列给出 π 的 Lustre 和思源一号的 GPFS 余量，涉及归档时加上冷存储。排查写入失败时指出哪项配额限制了写入。缺失项不填零。
 
-修改账号时按[当前 API 文档](https://api.hpc.sjtu.edu.cn/doc/index.html#/)（需登录）核对字段，只提交指定变更，完成后读回相关状态。
+变更绑定或通知渠道时按[当前 API 文档](https://api.hpc.sjtu.edu.cn/doc/index.html#/)（需登录）核对字段，只提交指定变更，完成后读回相关状态。
 
 ## SSH 入口
 
@@ -68,15 +70,15 @@ python3 scripts/req_certificate.py "${hpc_user:?}" \
 ```
 
 - [签发脚本](../scripts/req_certificate.py)的 `--valid-time` 单位为秒，按任务和平台允许的期限填写。省略 `--certificate-file` 时写到公钥旁的 `*-cert.pub`。**省略 `--public-key` 会改用凭据目录的 `id_ed25519`，密钥对不存在时会申请新密钥**，仅在确需此行为时使用。
-- [刷新已有 token](../scripts/refresh_token.py)：`python3 scripts/refresh_token.py`。缺失或已无法刷新时，用[获取脚本](../scripts/req_token.py) `python3 scripts/req_token.py "$hpc_user" --password-stdin`，由既有凭据来源直接送入标准输入；交互终端可省略此选项隐藏输入。口令、token、私钥正文不进参数、日志或对话。
+- [刷新已有 token](../scripts/refresh_token.py)：`python3 scripts/refresh_token.py`。如需首次签发或重新登录，由用户在账号管理平台申请证书，或在自己的本地终端独立运行[登录工具](../scripts/req_token.py)。助手不启动交互式登录，不通过对话、命令参数或管道传递口令。用户完成登录后，继续原任务。
 - 脚本默认在 `~/.ssh/sjtu-hpc` 读写 `hpc_token`。可用 `--credentials-dir DIR` 指定目录。凭据位于 `DIR/credentials` 时也可用 `--workspace DIR`，与 `--credentials-dir` 互斥。刷新后使用新 token。新建目录 `0700`、文件 `0600`，放在技能和项目之外。
 
-需要动态授权时，告知用户待确认的操作和通知渠道（交我办或绑定邮箱）。签发接口超时 600 秒，保持进程运行，等待同一次授权。签发后核实实际期限和主体，再继续原任务。用户要求导出时先核实现有证书能否覆盖所需期限，只通过指定安全渠道交付所请求的文件。
+需要动态授权时，告知用户待确认的操作和通知渠道（交我办或绑定邮箱）。签发接口超时 600 秒，保持进程运行，等待同一次授权。签发后核实实际期限和主体，再继续原任务。
 
 ## 连接失败
 
-- **拒绝认证**：核对用户名、agent 中的公钥与证书。连续拒绝时停止重复尝试，错误认证可导致临时封禁。校内用户密码登录用超算用户名和 jAccount 密码；老账号可能保留原用户名。校外个人密码登录需动态授权，教学账号限校内。客户端卡在认证时查看通知，确认支持 keyboard-interactive。
+- **拒绝认证**：核对用户名、agent 中的公钥与证书。连续拒绝时停止重复尝试，错误认证可导致临时封禁。老账号可能保留原用户名，教学账号限校内。
 - **超时或拒绝连接**：查入口、网络及[维护公告](services.md)。主机指纹变化先通过可信来源核实再修复该主机记录。
-- **账号 API 错误**：检查退出码和脱敏后的错误原因。未绑定邮箱或 jAccount 时按[账号安全说明](https://docs.hpc.sjtu.edu.cn/accounts/security.html)处理。HTTP 500 时保留 session ID 供 `hpc@sjtu.edu.cn` 排查，避免将服务故障误判为 token 过期。
+- **账号 API 错误**：检查退出码和脱敏后的错误原因。未绑定邮箱或 jAccount 时按[账号安全说明](https://docs.hpc.sjtu.edu.cn/accounts/security.html)处理。HTTP 500 时记录发生时间和接口；若平台提供 session ID，可一并用于报障。
 
 [SSH 登录](https://docs.hpc.sjtu.edu.cn/login/sshlogin.html) · [本地认证脚本的上游实现](https://github.com/SJTU-HPC/SJTU-SLURM-Skill/tree/facbe03c0f6f5daae495031170c5efb97b5d45d1)

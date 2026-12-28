@@ -3,12 +3,13 @@
 
 Derived from SJTU-HPC/SJTU-SLURM-Skill, commit
 facbe03c0f6f5daae495031170c5efb97b5d45d1.
-Local integration uses a hidden prompt or stdin instead of a password argument.
+For the account owner to run directly in a private, interactive terminal.
 """
 
 import argparse
 import getpass
 import sys
+import warnings
 from hpc_auth import (APIError, TOKEN_FILENAME, add_credentials_arguments,
                       api_request, credentials_dir, normalize_token, write_private)
 
@@ -22,16 +23,17 @@ def request_token(operator, password):
 def main():
     parser = argparse.ArgumentParser(description="Request an SJTU HPC API token")
     parser.add_argument("username", help="Actual HPC account username")
-    parser.add_argument("--password-stdin", action="store_true",
-                        help="Read the password from stdin, supplied by a password manager")
     add_credentials_arguments(parser)
     args = parser.parse_args()
-    if args.password_stdin:
-        password = sys.stdin.read().rstrip("\r\n")
-    elif sys.stdin.isatty():
-        password = getpass.getpass("HPC password: ")
-    else:
-        parser.error("Use an interactive terminal or supply the password with --password-stdin.")
+    if not sys.stdin.isatty():
+        parser.error("Run this command directly in your own interactive terminal.")
+    try:
+        with warnings.catch_warnings():
+            # Never fall back to getpass's echoed input mode.
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            password = getpass.getpass("HPC password: ")
+    except (getpass.GetPassWarning, EOFError, OSError):
+        parser.error("Hidden terminal input unavailable; sign in via the account portal.")
     if not password:
         parser.error("Password is empty.")
     try:

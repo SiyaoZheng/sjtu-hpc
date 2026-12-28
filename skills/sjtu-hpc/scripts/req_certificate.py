@@ -8,6 +8,7 @@ Retains POST /gen_key and POST /sign_cert; adds existing-public-key renewal.
 
 import argparse
 from pathlib import Path
+import subprocess
 import sys
 from hpc_auth import (APIError, add_credentials_arguments, api_request,
                       credentials_dir, load_token, write_private)
@@ -19,9 +20,21 @@ def generate_key_pair(token, hpc_user):
 
 
 def sign_cert(token, hpc_user, public_key, valid_time=3600):
+    # Check locally before sending anything: a misselected private key, config,
+    # or token file must never be submitted as a public key.
+    parts = public_key.split()
+    if ("\n" in public_key or len(parts) < 2
+            or not parts[0].startswith(("ssh-", "ecdsa-", "sk-"))
+            or "-cert-" in parts[0]):
+        raise ValueError("Expected one OpenSSH public key.")
+    key = " ".join(parts[:2])
+    result = subprocess.run(["ssh-keygen", "-lf", "-"], input=key + "\n",
+                            text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if result.returncode:
+        raise ValueError("Invalid OpenSSH public key.")
     certificate = api_request("/sign_cert", token=token, timeout=600, payload={
         "domain": "pi", "hpc_user": hpc_user, "principals": [hpc_user],
-        "public_key": public_key, "valid_time": valid_time,
+        "public_key": key, "valid_time": valid_time,
     }).strip()
     if not certificate:
         raise ValueError("The API returned an empty certificate; existing files were kept.")

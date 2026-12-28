@@ -22,6 +22,13 @@ class APIError(Exception):
         self.http_code = http_code
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Credentials belong only on the configured SJTU endpoint."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def add_credentials_arguments(parser):
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -77,7 +84,7 @@ def normalize_token(value):
 def load_token(directory):
     path = Path(directory) / TOKEN_FILENAME
     if not path.is_file():
-        raise ValueError(f"No token at {path}; request one with req_token.py if needed.")
+        raise ValueError(f"No token at {path}; the account owner can sign in locally.")
     return normalize_token(path.read_text(encoding="utf-8"))
 
 
@@ -90,14 +97,10 @@ def api_request(path, *, method="POST", payload=None, token=None,
     request = urllib.request.Request(API_BASE_URL + path, data=data,
                                      headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
             body = response.read().decode("utf-8")
     except urllib.error.HTTPError as error:
-        body = error.read().decode("utf-8", errors="replace")
-        secrets = [token, (payload or {}).get("password")]
-        for secret in secrets:
-            if secret:
-                body = body.replace(secret, "[redacted]")
-                body = body.replace(json.dumps(secret)[1:-1], "[redacted]")
-        raise APIError(f"HTTP {error.code}: {body}", error.code) from None
+        # The server or a proxy may echo private values in the body or reason.
+        error.close()
+        raise APIError(f"SJTU HPC {path}: HTTP {error.code}", error.code) from None
     return json.loads(body) if accept == "application/json" else body
